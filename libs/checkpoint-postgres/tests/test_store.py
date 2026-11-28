@@ -745,6 +745,39 @@ def test_vector_search_edge_cases(vector_store: PostgresStore) -> None:
     assert len(results) == 1
 
 
+class _ZeroVectorEmbeddings(Embeddings):
+    """Map fixed texts to fixed vectors, including the zero vector."""
+
+    dims = 4
+    _vectors = {
+        "x": [1.0, 0.0, 0.0, 0.0],
+        "zero": [0.0, 0.0, 0.0, 0.0],
+        "opp": [-1.0, 0.0, 0.0, 0.0],
+    }
+
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        return [self._vectors[text] for text in texts]
+
+    def embed_query(self, text: str) -> list[float]:
+        return self._vectors[text]
+
+
+@pytest.mark.parametrize("vector_type", ["vector", "halfvec"])
+def test_search_zero_vector_cosine_score(vector_type: str) -> None:
+    """A zero vector scores 0.0 and ranks below an exact match."""
+    with _create_vector_store(
+        vector_type, "cosine", _ZeroVectorEmbeddings(), text_fields=["text"]
+    ) as store:
+        store.put(("test",), "x", {"text": "x"})
+        store.put(("test",), "zero", {"text": "zero"})
+        store.put(("test",), "opp", {"text": "opp"})
+
+        results = store.search(("test",), query="x")
+
+        assert [r.key for r in results] == ["x", "zero", "opp"]
+        assert [r.score for r in results] == [1.0, 0.0, -1.0]
+
+
 @pytest.mark.parametrize(
     "vector_type,distance_type",
     [

@@ -1456,7 +1456,13 @@ def get_distance_operator(store: Any) -> tuple[str, str]:
         return "sv.embedding <#> %s::%s", "-(scored.neg_score)"
     else:  # cosine similarity
         # Final:  "1 - (sv.embedding <=> %s::%s)"
-        return "sv.embedding <=> %s::%s", "1 - scored.neg_score"
+        # pgvector returns NaN for the cosine distance of a zero vector, which
+        # would sort first under ORDER BY score DESC. Map it to 0, matching
+        # InMemoryStore, which scores zero vectors 0.0.
+        return (
+            "sv.embedding <=> %s::%s",
+            "COALESCE(NULLIF(1 - scored.neg_score, 'NaN'), 0)",
+        )
 
 
 def _ensure_index_config(
