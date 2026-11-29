@@ -1456,12 +1456,16 @@ def get_distance_operator(store: Any) -> tuple[str, str]:
         return "sv.embedding <#> %s::%s", "-(scored.neg_score)"
     else:  # cosine similarity
         # Final:  "1 - (sv.embedding <=> %s::%s)"
-        # pgvector returns NaN for the cosine distance of a zero vector, which
-        # would sort first under ORDER BY score DESC. Map it to 0, matching
-        # InMemoryStore, which scores zero vectors 0.0.
+        # pgvector returns NaN for the cosine distance of a zero vector.
+        # Map NaN to distance 1 (similarity 0) where the distance is
+        # computed, so candidate selection (ORDER BY distance, LIMIT),
+        # the per-document best-field pick, and the final score all see
+        # the same value — matching InMemoryStore, which scores zero
+        # vectors 0.0. Mapping only the final score is not enough: the
+        # inner LIMIT can drop the zero vector before the final sort.
         return (
-            "sv.embedding <=> %s::%s",
-            "COALESCE(NULLIF(1 - scored.neg_score, 'NaN'), 0)",
+            "COALESCE(NULLIF(sv.embedding <=> %s::%s, 'NaN'), 1)",
+            "1 - scored.neg_score",
         )
 
 

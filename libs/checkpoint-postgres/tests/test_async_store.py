@@ -654,6 +654,18 @@ async def test_search_zero_vector_cosine_score(vector_type: str) -> None:
         assert [r.key for r in results] == ["x", "zero", "opp"]
         assert [r.score for r in results] == [1.0, 0.0, -1.0]
 
+        # With enough negative-similarity items to fill the candidate
+        # limit, the zero vector must still rank ahead of them: the
+        # NaN mapping has to happen before candidate selection, not
+        # only in the final score.
+        for i in range(2, 7):
+            await store.aput(("test",), f"opp{i}", {"text": "opp"})
+
+        results = await store.asearch(("test",), query="x", limit=2)
+
+        assert [r.key for r in results] == ["x", "zero"]
+        assert [r.score for r in results] == [1.0, 0.0]
+
 
 @pytest.mark.parametrize(
     "vector_type,distance_type",
